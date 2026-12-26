@@ -4,11 +4,9 @@
 #include "CommonIncludes.h"
 
 enum class Piece;
-class QPixmap;
 
 extern const bool DEBUG;
 
 std::string pieceToString(Piece);
-QPixmap getIcon(Piece);
 
 #endif // __UTILS_H__

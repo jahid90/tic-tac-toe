@@ -3,13 +3,14 @@
 #include "ArgumentsParser.h"
 #include "Cell.h"
 #include "ConsoleView.h"
+#ifndef TICTACTOE_HEADLESS
 #include "GuiView.h"
+#endif
 #include "HumanStrategy.h"
 #include "IStrategy.h"
 #include "NaiveStrategy.h"
 #include "Piece.h"
 #include "Player.h"
-#include "QtBoardView.h"
 #include "UnbeatableStrategy.h"
 #include "Utils.h"
 
@@ -58,9 +59,14 @@ GameController::initComponents()
 
   _secondPlayer = new Player("Human Player", Piece::OH, new HumanStrategy);
 
+#ifdef TICTACTOE_HEADLESS
+  (void)graphical;
+  _view = new ConsoleView;
+#else
   _view = graphical
       ? (IView *) new GuiView
       : (IView *) new ConsoleView;
+#endif
 
   _currentPlayer = NULL;
 }

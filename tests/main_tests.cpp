@@ -164,6 +164,76 @@ void testPlayerAndArguments() {
   assert(ArgumentsParser::instance()->getArgc() == 2);
 }
 
+void testBoardAllWinningPatternsAndDraw() {
+  const int lines[8][3][2] = {
+      {{1, 1}, {1, 2}, {1, 3}},  // row 1
+      {{2, 1}, {2, 2}, {2, 3}},  // row 2
+      {{3, 1}, {3, 2}, {3, 3}},  // row 3
+      {{1, 1}, {2, 1}, {3, 1}},  // col 1
+      {{1, 2}, {2, 2}, {3, 2}},  // col 2
+      {{1, 3}, {2, 3}, {3, 3}},  // col 3
+      {{1, 1}, {2, 2}, {3, 3}},  // main diagonal
+      {{1, 3}, {2, 2}, {3, 1}},  // anti-diagonal
+  };
+
+  for (int p = 0; p < 2; ++p) {
+    Piece piece = (p == 0) ? Piece::CROSS : Piece::OH;
+    Player *expected = (p == 0) ? GameController::instance()->firstPlayer()
+                                : GameController::instance()->secondPlayer();
+    for (int i = 0; i < 8; ++i) {
+      Board b;
+      b.cell(lines[i][0][0], lines[i][0][1])->setPiece(piece);
+      b.cell(lines[i][1][0], lines[i][1][1])->setPiece(piece);
+      b.cell(lines[i][2][0], lines[i][2][1])->setPiece(piece);
+      assert(b.hasWinner());
+      assert(b.winner() == expected);
+    }
+  }
+
+  // Full draw board: X O X / X O O / O X X
+  Board drawBoard;
+  drawBoard.cell(1, 1)->setPiece(Piece::CROSS);
+  drawBoard.cell(1, 2)->setPiece(Piece::OH);
+  drawBoard.cell(1, 3)->setPiece(Piece::CROSS);
+  drawBoard.cell(2, 1)->setPiece(Piece::CROSS);
+  drawBoard.cell(2, 2)->setPiece(Piece::OH);
+  drawBoard.cell(2, 3)->setPiece(Piece::OH);
+  drawBoard.cell(3, 1)->setPiece(Piece::OH);
+  drawBoard.cell(3, 2)->setPiece(Piece::CROSS);
+  drawBoard.cell(3, 3)->setPiece(Piece::CROSS);
+  assert(!drawBoard.hasWinner());
+  assert(!drawBoard.hasBlankCell());
+  assert(drawBoard.blankCellCount() == 0);
+}
+
+void testMinimaxBoundedTactics() {
+  // Faster-win preference (k=5, X to move): immediate win at (1, 3) scores 5 (1 + 4 blanks)
+  Board fastWinBoard;
+  fastWinBoard.cell(1, 1)->setPiece(Piece::CROSS);
+  fastWinBoard.cell(1, 2)->setPiece(Piece::CROSS);
+  fastWinBoard.cell(2, 1)->setPiece(Piece::OH);
+  fastWinBoard.cell(3, 2)->setPiece(Piece::OH);
+  Config fastWinConfig(&fastWinBoard, true);
+  fastWinConfig.buildTree();
+  assert(fastWinConfig.score() == 5);
+  Cell *fastWinMove = fastWinConfig.bestCell();
+  assert(fastWinMove != NULL && fastWinMove->isBlank());
+  assert(fastWinMove->x() == 0 && fastWinMove->y() == 2);
+
+  // Forced draw (k=4, X to move): O at (1,1),(1,3),(3,2); X at (1,2),(2,2)
+  Board drawBoard;
+  drawBoard.cell(1, 1)->setPiece(Piece::OH);
+  drawBoard.cell(1, 2)->setPiece(Piece::CROSS);
+  drawBoard.cell(1, 3)->setPiece(Piece::OH);
+  drawBoard.cell(2, 2)->setPiece(Piece::CROSS);
+  drawBoard.cell(3, 2)->setPiece(Piece::OH);
+  Config drawConfig(&drawBoard, true);
+  drawConfig.buildTree();
+  assert(drawConfig.score() == 0);
+  Cell *drawMove = drawConfig.bestCell();
+  assert(drawMove != NULL && drawMove->isBlank());
+}
+
 }  // namespace
 
 int main() {
@@ -177,7 +247,9 @@ int main() {
   testBoardBasicsAndObserver();
   testBoardIterator();
   testBoardWinningPatterns();
+  testBoardAllWinningPatternsAndDraw();
   testMinimaxTakesWinAndBlocks();
+  testMinimaxBoundedTactics();
   testPlayerAndArguments();
 
   GameController::nullify();

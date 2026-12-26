@@ -9,6 +9,21 @@
 #include "QtBoardView.h"
 #include "Utils.h"
 
+namespace {
+
+QPixmap getIcon(Piece p)
+{
+  if (p == Piece::CROSS)
+    return QPixmap(":/images/x");
+
+  if (p == Piece::OH)
+    return QPixmap(":/images/o");
+
+  return QPixmap(":/images/blank");
+}
+
+}  // namespace
+
 BoardActionsHelper * BoardActionsHelper::_instance = NULL;
 
 BoardActionsHelper *

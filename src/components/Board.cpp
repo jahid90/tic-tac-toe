@@ -5,7 +5,6 @@
 #include "GameController.h"
 #include "Piece.h"
 #include "Player.h"
-#include "QtBoardView.h"
 #include "Utils.h"
 
 /* Private Section */

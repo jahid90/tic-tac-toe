@@ -62,4 +62,4 @@ UI_DIR = ../gen/include
 MOC_DIR = ../gen/src
 RCC_DIR = ../gen/rcc
 
-QMAKE_CXXFLAGS += -std=c++11 -g
+QMAKE_CXXFLAGS += -std=c++17 -g
