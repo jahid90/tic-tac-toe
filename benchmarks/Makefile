@@ -24,7 +24,7 @@ BENCH_BIN := $(BUILD_DIR)/perf_bench
 TEST_BIN := $(BUILD_DIR)/headless_tests
 ASAN_TEST_BIN := $(ASAN_BUILD_DIR)/headless_tests
 
-.PHONY: all test bench check-board-leaks test-board-asan clean
+.PHONY: all test bench check-board-leaks check-leaks test-board-asan test-asan clean
 
 all: $(TEST_BIN) $(BENCH_BIN)
 
@@ -49,8 +49,14 @@ test: $(TEST_BIN)
 check-board-leaks: $(BENCH_BIN)
 	./$(BENCH_BIN) --case board_ops --check-zero-leaks
 
+check-leaks: $(BENCH_BIN)
+	./run_bench.sh --check-zero-leaks
+
 test-board-asan: $(ASAN_TEST_BIN)
 	./$(ASAN_TEST_BIN) --board-only
+
+test-asan: $(ASAN_TEST_BIN)
+	./$(ASAN_TEST_BIN)
 
 bench: $(BENCH_BIN)
 	./run_bench.sh

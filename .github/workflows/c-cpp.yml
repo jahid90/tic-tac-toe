@@ -31,6 +31,5 @@ jobs:
     - name: Headless Tests & Benchmarks
       run: |
         make -C benchmarks test
-        make -C benchmarks check-board-leaks
-        make -C benchmarks test-board-asan
-        make -C benchmarks bench
+        make -C benchmarks test-asan
+        make -C benchmarks check-leaks

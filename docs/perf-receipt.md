@@ -67,3 +67,29 @@ All deterministic counts (`Allocs`, `Leaked Allocs`, `Leaked Bytes`, and `Peak L
 - `naive_turn`: `1,000.106 ms` -> `1,000.131 ms` (still blocked on `sleep_for(1s)` until PR #5), `6` allocs -> `2`, `4` leaked (`96 B`) -> `0` (`0 B`).
 
 Remaining `minimax_*` leaks (`986,409` `Board` objects × `144 B` = `142,042,896 B` on `k=9`) come from `Config::buildTree()`/`~Config()` and are removed in PR #3. All deterministic counts matched identically on local ARM64 (GCC 14.2) and CI x86_64 (GCC 15).
+
+## PR #3 (`UnbeatableStrategy` zero-alloc bitboard DFS & full zero-leak / ASan gate)
+
+- Commit measured: `c25f5360c6d9841080838dfda81c6ae3ff420469`
+- CI run: [C/C++ CI #51912824952](https://github.com/jahid90/tic-tac-toe/actions/runs/51912824952)
+- Runner: `ubuntu-latest` (`ubuntu-26.04`, image version `20261214.36.1`, GCC 15)
+- Gates enforced: `test-asan` (full test suite including `testMinimaxExhaustiveUnbeatable()` under ASan/LSan, zero leaks) and `check-leaks` (`--check-zero-leaks` across all 6 benchmark cases)
+
+| Case | Iters | Total (ms) | Per-iter (ms) | Allocs | Leaked Allocs | Leaked Bytes | Peak Live (KiB) | Peak RSS (MiB) | Notes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| board_ops | 10000 | 0.947 | 0.000 | 0 | 0 | 0 | 0.0 | 3.28 | ok |
+| minimax_k9_cold | 1 | 4.300 | 4.300 | 0 | 0 | 0 | 0.0 | 3.41 | score=0 move=(1,1) nodes=549946 |
+| minimax_k9_warm | 1 | 4.147 | 4.147 | 0 | 0 | 0 | 0.0 | 3.41 | score=0 move=(1,1) nodes=549946 |
+| minimax_k8 | 1 | 0.510 | 0.510 | 0 | 0 | 0 | 0.0 | 3.39 | score=0 move=(2,2) nodes=59705 |
+| minimax_k5 | 10 | 0.013 | 0.001 | 0 | 0 | 0 | 0.0 | 3.39 | score=3 move=(2,1) nodes=238 |
+| naive_turn | 1 | 1000.103 | 1000.103 | 2 | 0 | 0 | 0.0 | 3.40 | headless listener detached |
+
+### Delta vs PR #2 and PR #1 Baseline (`ubuntu-26.04`)
+
+- `minimax_k9_cold`: `370.219 ms` -> `4.300 ms` (**86.1× faster** vs PR #2; **407.0× faster** vs PR #1 `1,749.917 ms`), `2,959,229` allocs -> `0`, `986,409` leaked (`142,042,896 B`) -> `0` (`0 B`), RSS `379.50` -> `3.41 MiB` (**111.3× lower** vs PR #2; **563.5× lower** vs PR #1 `1,921.62 MiB`).
+- `minimax_k9_warm`: now executes (no longer skipped), `4.147 ms`, `0` allocs, `0` leaks, `nodes=549946` (no caching yet; PR #4 adds alpha-beta + transposition cache).
+- `minimax_k8`: `41.440 ms` -> `0.510 ms` (**81.3× faster** vs PR #2; **367.3× faster** vs PR #1 `187.345 ms`), `328,802` allocs -> `0`, `109,600` leaked (`15,782,400 B`) -> `0`, RSS `45.27` -> `3.39 MiB` (**13.4× lower** vs PR #2; **64.1× lower** vs PR #1 `217.27 MiB`).
+- `minimax_k5` (10 iters): `0.887 ms` -> `0.013 ms` (**68.2× faster** vs PR #2; **351.1× faster** vs PR #1 `4.564 ms`), `9,770` allocs -> `0`, `3,250` leaked (`468,000 B`) -> `0`.
+- `naive_turn`: `1,000.131 ms` -> `1,000.103 ms` (still blocked on `sleep_for(1s)` until PR #5), `2` allocs, `0` leaks.
+
+All deterministic allocation, leak, and node counts matched identically on local ARM64 (GCC 14.2) and CI x86_64 (GCC 15).
