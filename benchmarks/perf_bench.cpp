@@ -178,10 +178,10 @@ void print_skipped_row(const std::string &name, double rss_mib,
   std::cout << out.str() << std::endl;
 }
 
-std::string format_move_note(int score, Cell *mv) {
+std::string format_move_note(int score, Cell *mv, std::uint64_t nodes) {
   std::ostringstream ss;
   ss << "score=" << score << " move=(" << (mv->x() + 1) << ","
-     << (mv->y() + 1) << ")";
+     << (mv->y() + 1) << ") nodes=" << nodes;
   return ss.str();
 }
 
@@ -220,22 +220,18 @@ int run_board_ops(int iters, bool check_zero_leaks) {
 
 int run_minimax_case(const std::string &name, Board &board, int iters,
                      bool expect_draw_score, bool check_zero_leaks) {
-  int last_score = 0;
-  Cell *last_move = nullptr;
+  UnbeatableStrategy strategy;
+  UnbeatableStrategy::MoveResult last_res;
 
   begin_tracking();
   const auto t0 = std::chrono::steady_clock::now();
 
   for (int i = 0; i < iters; ++i) {
-    Config *root = new Config(&board, true);
-    root->buildTree();
-    last_score = root->score();
-    last_move = root->bestCell();
-    delete root;
-    require(last_move != nullptr && last_move->isBlank(),
+    last_res = strategy.findBestMove(&board, true);
+    require(last_res.cell != nullptr && last_res.cell->isBlank(),
             "minimax returned invalid move");
     if (expect_draw_score) {
-      require(last_score == 0, "minimax expected draw score 0");
+      require(last_res.score == 0, "minimax expected draw score 0");
     }
   }
 
@@ -244,7 +240,7 @@ int run_minimax_case(const std::string &name, Board &board, int iters,
   const double ms =
       std::chrono::duration<double, std::milli>(t1 - t0).count();
   print_row(name, iters, ms, stats, peak_rss_mib(),
-            format_move_note(last_score, last_move));
+            format_move_note(last_res.score, last_res.cell, last_res.nodes));
 
   if (check_zero_leaks && stats.tracked &&
       (stats.live_allocs != 0 || stats.live_bytes != 0)) {
@@ -256,16 +252,13 @@ int run_minimax_case(const std::string &name, Board &board, int iters,
 int run_minimax_k9_warm(int iters, bool check_zero_leaks) {
   constexpr std::uint64_t kMaxWarmupLeakBytes = 100ULL * 1024ULL * 1024ULL;
   Board board;
+  UnbeatableStrategy strategy;
 
   // Probe with one cold k=9 run first; skip second run if baseline leaks >100 MiB.
   begin_tracking();
   {
-    Config *root = new Config(&board, true);
-    root->buildTree();
-    const int s = root->score();
-    Cell *mv = root->bestCell();
-    delete root;
-    require(mv != nullptr && mv->isBlank() && s == 0,
+    const auto res = strategy.findBestMove(&board, true);
+    require(res.cell != nullptr && res.cell->isBlank() && res.score == 0,
             "minimax_k9_warm warmup invalid");
   }
   const AllocStats probe = end_tracking();

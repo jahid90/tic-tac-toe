@@ -137,18 +137,18 @@ void testBoardWinningPatterns() {
 }
 
 void testMinimaxTakesWinAndBlocks() {
+  UnbeatableStrategy strategy;
+
   // Immediate win for firstPlayer (CROSS) at (1, 3)
   Board winBoard;
   winBoard.cell(1, 1)->setPiece(Piece::CROSS);
   winBoard.cell(1, 2)->setPiece(Piece::CROSS);
   winBoard.cell(2, 1)->setPiece(Piece::OH);
   winBoard.cell(2, 2)->setPiece(Piece::OH);
-  Config winConfig(&winBoard, true);
-  winConfig.buildTree();
-  assert(winConfig.score() > 0);
-  Cell *winMove = winConfig.bestCell();
-  assert(winMove != NULL);
-  assert(winMove->x() == 0 && winMove->y() == 2);
+  const auto winRes = strategy.findBestMove(&winBoard, true);
+  assert(winRes.score > 0);
+  assert(winRes.cell != NULL);
+  assert(winRes.cell->x() == 0 && winRes.cell->y() == 2);
 
   // Must block secondPlayer (OH) from winning at (3, 3)
   Board blockBoard;
@@ -157,12 +157,10 @@ void testMinimaxTakesWinAndBlocks() {
   blockBoard.cell(2, 2)->setPiece(Piece::CROSS);
   blockBoard.cell(3, 1)->setPiece(Piece::OH);
   blockBoard.cell(3, 2)->setPiece(Piece::OH);
-  Config blockConfig(&blockBoard, true);
-  blockConfig.buildTree();
-  assert(blockConfig.score() > 0);
-  Cell *blockMove = blockConfig.bestCell();
-  assert(blockMove != NULL);
-  assert(blockMove->x() == 2 && blockMove->y() == 2);
+  const auto blockRes = strategy.findBestMove(&blockBoard, true);
+  assert(blockRes.score > 0);
+  assert(blockRes.cell != NULL);
+  assert(blockRes.cell->x() == 2 && blockRes.cell->y() == 2);
 }
 
 void testPlayerAndArguments() {
@@ -223,18 +221,18 @@ void testBoardAllWinningPatternsAndDraw() {
 }
 
 void testMinimaxBoundedTactics() {
+  UnbeatableStrategy strategy;
+
   // Faster-win preference (k=5, X to move): immediate win at (1, 3) scores 5 (1 + 4 blanks)
   Board fastWinBoard;
   fastWinBoard.cell(1, 1)->setPiece(Piece::CROSS);
   fastWinBoard.cell(1, 2)->setPiece(Piece::CROSS);
   fastWinBoard.cell(2, 1)->setPiece(Piece::OH);
   fastWinBoard.cell(3, 2)->setPiece(Piece::OH);
-  Config fastWinConfig(&fastWinBoard, true);
-  fastWinConfig.buildTree();
-  assert(fastWinConfig.score() == 5);
-  Cell *fastWinMove = fastWinConfig.bestCell();
-  assert(fastWinMove != NULL && fastWinMove->isBlank());
-  assert(fastWinMove->x() == 0 && fastWinMove->y() == 2);
+  const auto fastWinRes = strategy.findBestMove(&fastWinBoard, true);
+  assert(fastWinRes.score == 5);
+  assert(fastWinRes.cell != NULL && fastWinRes.cell->isBlank());
+  assert(fastWinRes.cell->x() == 0 && fastWinRes.cell->y() == 2);
 
   // Forced draw (k=4, X to move): O at (1,1),(1,3),(3,2); X at (1,2),(2,2)
   Board drawBoard;
@@ -243,11 +241,67 @@ void testMinimaxBoundedTactics() {
   drawBoard.cell(1, 3)->setPiece(Piece::OH);
   drawBoard.cell(2, 2)->setPiece(Piece::CROSS);
   drawBoard.cell(3, 2)->setPiece(Piece::OH);
-  Config drawConfig(&drawBoard, true);
-  drawConfig.buildTree();
-  assert(drawConfig.score() == 0);
-  Cell *drawMove = drawConfig.bestCell();
-  assert(drawMove != NULL && drawMove->isBlank());
+  const auto drawRes = strategy.findBestMove(&drawBoard, true);
+  assert(drawRes.score == 0);
+  assert(drawRes.cell != NULL && drawRes.cell->isBlank());
+}
+
+void verifyNeverLoses(Board &board, UnbeatableStrategy &strategy, bool aiTurn,
+                      int &terminalGames) {
+  if (board.hasWinner()) {
+    assert(board.winner() != GameController::instance()->secondPlayer());
+    ++terminalGames;
+    return;
+  }
+  if (!board.hasBlankCell()) {
+    ++terminalGames;
+    return;
+  }
+
+  if (aiTurn) {
+    const auto res = strategy.findBestMove(&board, true);
+    assert(res.cell != NULL && res.cell->isBlank());
+    res.cell->setPiece(Piece::CROSS);
+    verifyNeverLoses(board, strategy, false, terminalGames);
+    res.cell->setPiece(Piece::BLANK);
+  } else {
+    for (int r = 1; r <= 3; ++r) {
+      for (int c = 1; c <= 3; ++c) {
+        Cell *cell = board.cell(r, c);
+        if (cell->isBlank()) {
+          cell->setPiece(Piece::OH);
+          verifyNeverLoses(board, strategy, true, terminalGames);
+          cell->setPiece(Piece::BLANK);
+        }
+      }
+    }
+  }
+}
+
+void testMinimaxExhaustiveUnbeatable() {
+  UnbeatableStrategy strategy;
+
+  Board empty;
+  const auto rootRes = strategy.findBestMove(&empty, true);
+  assert(rootRes.score == 0);
+  assert(rootRes.cell != NULL && rootRes.cell->isBlank());
+  assert(rootRes.nodes == 549946);
+
+  // AI moves first
+  int aiFirstGames = 0;
+  verifyNeverLoses(empty, strategy, true, aiFirstGames);
+  assert(aiFirstGames > 0);
+
+  // Human moves first from every possible opening cell
+  for (int r = 1; r <= 3; ++r) {
+    for (int c = 1; c <= 3; ++c) {
+      Board b;
+      b.cell(r, c)->setPiece(Piece::OH);
+      int games = 0;
+      verifyNeverLoses(b, strategy, true, games);
+      assert(games > 0);
+    }
+  }
 }
 
 }  // namespace
@@ -274,6 +328,7 @@ int main(int argc, char **argv) {
   if (!boardOnly) {
     testMinimaxTakesWinAndBlocks();
     testMinimaxBoundedTactics();
+    testMinimaxExhaustiveUnbeatable();
   }
   testPlayerAndArguments();
 
