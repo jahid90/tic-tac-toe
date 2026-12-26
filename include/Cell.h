@@ -7,7 +7,7 @@
 class Cell
 {
   public:
-    Cell(int, int, Piece piece = Piece::BLANK);
+    Cell(int = 0, int = 0, Piece piece = Piece::BLANK);
     std::string toString();
 
     int x();

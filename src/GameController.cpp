@@ -53,11 +53,19 @@ GameController::initComponents()
 
   _board = new Board;
 
-  _firstPlayer = easyMode
-      ? new Player("Naive AI", Piece::CROSS, new NaiveStrategy)
-      : new Player("Unbeatable AI", Piece::CROSS, new UnbeatableStrategy);
+  if (easyMode)
+  {
+    _firstStrategy = std::make_unique<NaiveStrategy>();
+    _firstPlayer = new Player("Naive AI", Piece::CROSS, _firstStrategy.get());
+  }
+  else
+  {
+    _firstStrategy = std::make_unique<UnbeatableStrategy>();
+    _firstPlayer = new Player("Unbeatable AI", Piece::CROSS, _firstStrategy.get());
+  }
 
-  _secondPlayer = new Player("Human Player", Piece::OH, new HumanStrategy);
+  _secondStrategy = std::make_unique<HumanStrategy>();
+  _secondPlayer = new Player("Human Player", Piece::OH, _secondStrategy.get());
 
 #ifdef TICTACTOE_HEADLESS
   (void)graphical;

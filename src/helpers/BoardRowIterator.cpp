@@ -5,12 +5,7 @@ BoardRowIterator::BoardRowIterator(Board * board, int r, int c)
 {
 }
 
-BoardRowIterator::BoardRowIterator(BoardRowIterator & other)
-    : IBoardIterator(other._board, other._r, other._c)
-{
-}
-
-IBoardIterator &
+BoardRowIterator &
 BoardRowIterator::operator++()
 {
   _c = 1 + _c;
@@ -24,18 +19,10 @@ BoardRowIterator::operator++()
   return *this;
 }
 
-IBoardIterator &
+BoardRowIterator
 BoardRowIterator::operator++(int)
 {
-  BoardRowIterator * clone = new BoardRowIterator(*this);
-
-  _c = 1 + _c;
-
-  if (_c > 3)
-  {
-    _c = 1;
-    _r = 1 + _r;
-  }
-
-  return *clone;
+  BoardRowIterator prev(*this);
+  ++(*this);
+  return prev;
 }

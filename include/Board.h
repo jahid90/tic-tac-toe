@@ -1,8 +1,10 @@
 #ifndef __BOARD_H__
 #define __BOARD_H__
 
+#include <array>
+
+#include "BoardRowIterator.h"
 #include "Cell.h"
-#include "IBoardIterator.h"
 
 enum class Piece;
 class Player;
@@ -29,6 +31,7 @@ class Board
     class Observer
     {
       public:
+        virtual ~Observer() = default;
         virtual void cellStateChanged(Cell *) = 0;
     };
 
@@ -36,16 +39,11 @@ class Board
     void unregisterStateObserver(Observer *);
     void notifyObservers(Cell *);
 
-    IBoardIterator & begin();
-    IBoardIterator & end();
+    BoardRowIterator begin();
+    BoardRowIterator end();
 
   private:
-    void populateWinningPatterns();
-    bool isWinner(Player *);
-
-    std::vector< std::vector<Cell> > _cells;
-    std::set< std::tuple< std::pair<int, int>,
-        std::pair<int, int>, std::pair<int, int> > > winningPatterns;
+    std::array<Cell, 9> _cells;
     Player * _winner;
     std::vector<Observer *> _observers;
 };

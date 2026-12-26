@@ -1,135 +1,62 @@
 #include "Board.h"
 
-#include "BoardRowIterator.h"
 #include "CommonIncludes.h"
 #include "GameController.h"
 #include "Piece.h"
 #include "Player.h"
 #include "Utils.h"
 
-/* Private Section */
+namespace {
 
-void
-Board::populateWinningPatterns()
-{
-  winningPatterns.insert( std::make_tuple( std::make_pair(1, 1)
-      , std::make_pair(1, 2), std::make_pair(1, 3) ) );
-  winningPatterns.insert( std::make_tuple( std::make_pair(2, 1)
-      , std::make_pair(2, 2), std::make_pair(2, 3) ) );
-  winningPatterns.insert( std::make_tuple( std::make_pair(3, 1)
-      , std::make_pair(3, 2), std::make_pair(3, 3) ) );
-  winningPatterns.insert( std::make_tuple( std::make_pair(1, 1)
-      , std::make_pair(2, 1), std::make_pair(3, 1) ) );
-  winningPatterns.insert( std::make_tuple( std::make_pair(1, 2)
-      , std::make_pair(2, 2), std::make_pair(3, 2) ) );
-  winningPatterns.insert( std::make_tuple( std::make_pair(1, 3)
-      , std::make_pair(2, 3), std::make_pair(3, 3) ) );
-  winningPatterns.insert( std::make_tuple( std::make_pair(1, 1)
-      , std::make_pair(2, 2), std::make_pair(3, 3) ) );
-  winningPatterns.insert( std::make_tuple( std::make_pair(1, 3)
-      , std::make_pair(2, 2), std::make_pair(3, 1) ) );
-}
+constexpr int kWinLines[8][3] = {
+    {0, 1, 2},
+    {3, 4, 5},
+    {6, 7, 8},
+    {0, 3, 6},
+    {1, 4, 7},
+    {2, 5, 8},
+    {0, 4, 8},
+    {2, 4, 6},
+};
 
-bool
-Board::isWinner(Player * player)
-{
-  if ( DEBUG ) std::cerr << "checking winner for: "
-      << pieceToString( player->piece() ) << std::endl;
+}  // namespace
 
-  for (auto itr = winningPatterns.begin(); itr != winningPatterns.end(); ++itr)
-  {
-    bool cellsHaveSamePiece = true;
-    int r, c;
-
-    r = std::get<0>(*itr).first;
-    c = std::get<0>(*itr).second;
-    cellsHaveSamePiece &= (player->piece() == cell(r, c)->piece());
-
-    r = std::get<1>(*itr).first;
-    c = std::get<1>(*itr).second;
-    cellsHaveSamePiece &= (player->piece() == cell(r, c)->piece());
-
-    r = std::get<2>(*itr).first;
-    c = std::get<2>(*itr).second;
-    cellsHaveSamePiece &= (player->piece() == cell(r, c)->piece());
-
-    if (cellsHaveSamePiece)
-    {
-      _winner = player;
-
-      return true;
-    }
-  }
-
-  return false;
-}
-
-IBoardIterator &
+BoardRowIterator
 Board::begin()
 {
-  IBoardIterator * iter = new BoardRowIterator(this, 1, 1);
-  return *iter;
+  return BoardRowIterator(this, 1, 1);
 }
 
-IBoardIterator &
+BoardRowIterator
 Board::end()
 {
-  IBoardIterator * iter = new BoardRowIterator(this, 4, 1);
-  return *iter;
+  return BoardRowIterator(this, 4, 1);
 }
 
 /* Public Section */
 
 Board::Board()
-    : _winner(NULL)
+    : _cells{{Cell(0, 0), Cell(0, 1), Cell(0, 2),
+              Cell(1, 0), Cell(1, 1), Cell(1, 2),
+              Cell(2, 0), Cell(2, 1), Cell(2, 2)}}
+    , _winner(nullptr)
 {
-  for (int i = 0; i < 3; ++i)
-  {
-    std::vector<Cell> c;
-    for (int j = 0; j < 3; ++j)
-    {
-      c.push_back( Cell(i, j) );
-    }
-    _cells.push_back(c);
-  }
-
-  populateWinningPatterns();
-
   if ( DEBUG )
     std::cerr << "New Board created: " << toString() << std::endl;
 }
 
 Board::Board(Board * other)
+    : _cells(other->_cells)
+    , _winner(nullptr)
 {
-  for (int i = 0; i < 3; ++i)
-  {
-    std::vector<Cell> c;
-    for (int j = 0; j < 3; ++j)
-    {
-      Cell cell(i, j);
-      cell.setPiece( other->cell(1 + i, 1 + j)->piece() );
-
-      c.push_back( cell );
-    }
-    _cells.push_back(c);
-  }
-
-  populateWinningPatterns();
-
   if ( DEBUG )
     std::cerr << "Copy Board created: " << toString() << std::endl;
 }
 
 Board::~Board()
 {
-  std::set< std::tuple< std::pair<int, int>,
-        std::pair<int, int>, std::pair<int, int> > >().swap(winningPatterns);
-
-  std::vector< std::vector<Cell> >().swap(_cells);
-
-  _winner = NULL;
-
-  std::vector<Observer *>().swap(_observers);
+  _winner = nullptr;
+  _observers.clear();
 }
 
 std::string
@@ -149,7 +76,7 @@ Board::operator==(const Board & other)
 Cell *
 Board::cell(int r, int c)
 {
-  return &_cells[r - 1][c - 1];
+  return &_cells[(r - 1) * 3 + (c - 1)];
 }
 
 void
@@ -176,18 +103,38 @@ Board::winner()
 bool
 Board::hasWinner()
 {
-  return isWinner( GameController::instance()->firstPlayer() ) 
-      || isWinner( GameController::instance()->secondPlayer() );
+  for (const auto & line : kWinLines)
+  {
+    const Piece p = _cells[line[0]].piece();
+    if (p != Piece::BLANK
+        && p == _cells[line[1]].piece()
+        && p == _cells[line[2]].piece())
+    {
+      Player * first = GameController::instance()->firstPlayer();
+      Player * second = GameController::instance()->secondPlayer();
+      if (first->piece() == p)
+      {
+        _winner = first;
+        return true;
+      }
+      if (second->piece() == p)
+      {
+        _winner = second;
+        return true;
+      }
+    }
+  }
+
+  _winner = nullptr;
+  return false;
 }
 
 bool
 Board::hasBlankCell()
 {
-  for ( IBoardIterator &itr = begin()
-      ; itr != end()
-      ; ++itr )
+  for (Cell & cell : _cells)
   {
-    if ( (*itr).isBlank() ) return true;
+    if ( cell.isBlank() ) return true;
   }
 
   return false;
@@ -198,11 +145,9 @@ Board::blankCellCount()
 {
   int ret = 0;
 
-  for ( IBoardIterator &itr = begin()
-      ; itr != end()
-      ; ++itr )
+  for (Cell & cell : _cells)
   {
-    if ( (*itr).isBlank() ) ++ret;
+    if ( cell.isBlank() ) ++ret;
   }
 
   return ret;
@@ -212,29 +157,26 @@ Board::blankCellCount()
 Cell *
 Board::nextBlankCell()
 {
-  for ( IBoardIterator &itr = begin()
-      ; itr != end()
-      ; ++itr )
+  for (Cell & cell : _cells)
   {
-    if ( (*itr).isBlank() )
+    if ( cell.isBlank() )
     {
-      if ( DEBUG ) std::cerr << "found blank cell: " << (*itr).toString() << std::endl;
-      return &(*itr);
+      if ( DEBUG ) std::cerr << "found blank cell: " << cell.toString() << std::endl;
+      return &cell;
     }
   }
-  
-  return NULL; // todo throw exception
+
+  return nullptr; // todo throw exception
 }
 
 void
 Board::reset()
 {
-  for ( IBoardIterator &itr = begin()
-      ; itr != end()
-      ; ++itr )
+  for (Cell & cell : _cells)
   {
-    (*itr).setPiece(Piece::BLANK);
+    cell.setPiece(Piece::BLANK);
   }
+  _winner = nullptr;
 }
 
 void

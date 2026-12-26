@@ -6,3 +6,4 @@ tictactoe
 gen/*
 .qmake.stash
 benchmarks/build/
+benchmarks/build_asan/

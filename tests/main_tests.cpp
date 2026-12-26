@@ -5,8 +5,8 @@
 #include "ArgumentsParser.h"
 #include "Board.h"
 #include "Cell.h"
+#include "BoardRowIterator.h"
 #include "GameController.h"
-#include "IBoardIterator.h"
 #include "NaiveStrategy.h"
 #include "Piece.h"
 #include "Player.h"
@@ -70,9 +70,16 @@ void testBoardBasicsAndObserver() {
   assert(copy.cell(2, 2)->piece() == Piece::CROSS);
   assert(copy.cell(1, 1)->piece() == Piece::OH);
   assert(copy.blankCellCount() == 7);
+  assert(copy.winner() == NULL);
+
+  board.cell(1, 2)->setPiece(Piece::CROSS);
+  board.cell(3, 2)->setPiece(Piece::CROSS);
+  assert(board.hasWinner());
+  assert(board.winner() != NULL);
 
   board.reset();
   assert(board.blankCellCount() == 9);
+  assert(board.winner() == NULL);
   assert(!board.hasWinner());
 }
 
@@ -84,7 +91,7 @@ void testBoardIterator() {
   int count = 0;
   int crossCount = 0;
   int ohCount = 0;
-  for (IBoardIterator &itr = board.begin(); itr != board.end(); ++itr) {
+  for (auto itr = board.begin(); itr != board.end(); ++itr) {
     ++count;
     if ((*itr).piece() == Piece::CROSS) ++crossCount;
     if ((*itr).piece() == Piece::OH) ++ohCount;
@@ -92,6 +99,15 @@ void testBoardIterator() {
   assert(count == 9);
   assert(crossCount == 1);
   assert(ohCount == 1);
+
+  BoardRowIterator it = board.begin();
+  BoardRowIterator copied(it);
+  assert(copied == it);
+  BoardRowIterator prev = it++;
+  assert(prev == copied);
+  assert(it != prev);
+  assert(&(*prev) == board.cell(1, 1));
+  assert(&(*it) == board.cell(1, 2));
 }
 
 void testBoardWinningPatterns() {
@@ -236,11 +252,18 @@ void testMinimaxBoundedTactics() {
 
 }  // namespace
 
-int main() {
+int main(int argc, char **argv) {
+  bool boardOnly = false;
+  for (int i = 1; i < argc; ++i) {
+    if (std::string(argv[i]) == "--board-only") {
+      boardOnly = true;
+    }
+  }
+
   char arg0[] = "tictactoe_tests";
   char arg1[] = "--console";
-  char *argv[] = {arg0, arg1};
-  ArgumentsParser::instance()->init(2, argv);
+  char *initArgv[] = {arg0, arg1};
+  ArgumentsParser::instance()->init(2, initArgv);
   GameController::instance();
 
   testCellAndUtils();
@@ -248,8 +271,10 @@ int main() {
   testBoardIterator();
   testBoardWinningPatterns();
   testBoardAllWinningPatternsAndDraw();
-  testMinimaxTakesWinAndBlocks();
-  testMinimaxBoundedTactics();
+  if (!boardOnly) {
+    testMinimaxTakesWinAndBlocks();
+    testMinimaxBoundedTactics();
+  }
   testPlayerAndArguments();
 
   GameController::nullify();

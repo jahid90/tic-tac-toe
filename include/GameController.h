@@ -1,6 +1,8 @@
 #ifndef __GAME_CONTROLLER_H__
 #define __GAME_CONTROLLER_H__
 
+#include <memory>
+
 #include "Board.h"
 #include "CommonIncludes.h"
 #include "IView.h"
@@ -36,6 +38,8 @@ class GameController : public Board::Observer, public IView::Listener
     static GameController * _instance;
 
     Board * _board;
+    std::unique_ptr<IStrategy> _firstStrategy;
+    std::unique_ptr<IStrategy> _secondStrategy;
     Player * _firstPlayer;
     Player * _secondPlayer;
     Player * _currentPlayer;
