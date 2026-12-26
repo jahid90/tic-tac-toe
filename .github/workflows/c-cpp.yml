@@ -28,3 +28,7 @@ jobs:
         make clean
         (cd tests && qmake TicTacToeTests.pro && make)
         ./gen/out/tictactoe_tests
+    - name: Headless Tests & Benchmarks
+      run: |
+        make -C benchmarks test
+        make -C benchmarks bench
