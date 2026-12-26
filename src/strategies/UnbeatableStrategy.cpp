@@ -3,155 +3,179 @@
 #include "Board.h"
 #include "CommonIncludes.h"
 #include "GameController.h"
+#include "IView.h"
+#include "Piece.h"
 #include "Player.h"
 #include "Utils.h"
 
-void debugView(Board * board)
+namespace {
+
+constexpr std::uint16_t kWinMasks[8] = {
+    0b000000111,  // row 1 (0, 1, 2)
+    0b000111000,  // row 2 (3, 4, 5)
+    0b111000000,  // row 3 (6, 7, 8)
+    0b001001001,  // col 1 (0, 3, 6)
+    0b010010010,  // col 2 (1, 4, 7)
+    0b100100100,  // col 3 (2, 5, 8)
+    0b100010001,  // main diag (0, 4, 8)
+    0b001010100,  // anti diag (2, 4, 6)
+};
+
+inline bool hasWinMask(std::uint16_t mask)
 {
-  std::cerr << board->toString() << std::endl;
-
-  std::cerr << std::endl;
-  for (int i = 1; i < 4; ++i)
+  for (const std::uint16_t win : kWinMasks)
   {
-    for (int j = 1; j < 4; ++j)
+    if ((mask & win) == win)
     {
-      std::cerr << pieceToString( board->cell(i, j)->piece() ) << " ";
-    }
-    std::cerr << std::endl;
-  }
-  std::cerr << std::endl;
-}
-
-void
-Config::buildTree()
-{
-  for (int i = 0; i < 3; ++i)
-  {
-    for (int j = 0; j < 3; ++j)
-    {
-      Cell * cell = _board->cell(1 + i, 1 + j);
-
-      if ( !cell->isBlank() )
-      {
-        _child[ i * 3 + j ] = NULL;
-      }
-      else
-      {
-        Board * copy = new Board(_board);
-        copy->cell(1 + i, 1 + j)->setPiece( _maximize 
-            ? GameController::instance()->firstPlayer()->piece()
-            : GameController::instance()->secondPlayer()->piece() );
-
-        if ( DEBUG )
-          std::cerr << "adding child: " << std::endl;
-        if ( DEBUG )
-          debugView(copy);
-
-        _child[ i * 3 + j ] = new Config(copy, !_maximize);
-        _child[ i * 3 + j ]->buildTree();
-      }
+      return true;
     }
   }
+  return false;
 }
 
-Config::Config(Board * board, bool maximize)
-    : _board(board)
-    , _maximize(maximize)
+int dfs(std::uint16_t firstMask, std::uint16_t secondMask, int blanks,
+        bool maximize, std::uint64_t & nodes)
 {
-  _child = new Config*[9];
-  for (int i = 0; i < 9; ++i)
+  ++nodes;
+
+  if (hasWinMask(firstMask))
   {
-    _child[i] = NULL;
+    return 1 + blanks;
+  }
+  if (hasWinMask(secondMask))
+  {
+    return -(1 + blanks);
+  }
+  if (blanks == 0)
+  {
+    return 0;
   }
 
-  _score = INT_MIN;
-
-  _cell = NULL;
-}
-
-Config::~Config()
-{
-  for (int i = 0; i < 9; ++i)
+  const std::uint16_t occupied = static_cast<std::uint16_t>(firstMask | secondMask);
+  if (maximize)
   {
-    if (_child) delete _child[i];
-    _child[i] = NULL;
-  }
-
-  delete[]_child;
-  _child = NULL;
-}
-
-Cell *
-Config::bestCell()
-{
-  return _cell;
-}
-
-int
-Config::score()
-{
-  if ( _score != INT_MIN ) return _score;
-
-  if ( _board->hasWinner() )
-  {
-    int val = 1 + _board->blankCellCount();
-
-    Player * firstPlayer = GameController::instance()->firstPlayer();
-    Player * winner = _board->winner();
-
-    if ( firstPlayer == winner ) 
+    int best = INT_MIN;
+    for (int i = 0; i < 9; ++i)
     {
-      _score = val;
+      const std::uint16_t bit = static_cast<std::uint16_t>(1u << i);
+      if ((occupied & bit) == 0)
+      {
+        const int s = dfs(static_cast<std::uint16_t>(firstMask | bit),
+                          secondMask, blanks - 1, false, nodes);
+        if (s > best)
+        {
+          best = s;
+        }
+      }
+    }
+    return best;
+  }
+
+  int best = INT_MAX;
+  for (int i = 0; i < 9; ++i)
+  {
+    const std::uint16_t bit = static_cast<std::uint16_t>(1u << i);
+    if ((occupied & bit) == 0)
+    {
+      const int s = dfs(firstMask, static_cast<std::uint16_t>(secondMask | bit),
+                        blanks - 1, true, nodes);
+      if (s < best)
+      {
+        best = s;
+      }
+    }
+  }
+  return best;
+}
+
+}  // namespace
+
+UnbeatableStrategy::MoveResult
+UnbeatableStrategy::findBestMove(Board * board, bool maximize)
+{
+  const Piece firstPiece = GameController::instance()->firstPlayer()->piece();
+  const Piece secondPiece = GameController::instance()->secondPlayer()->piece();
+
+  std::uint16_t firstMask = 0;
+  std::uint16_t secondMask = 0;
+  int blanks = 0;
+
+  for (int i = 0; i < 9; ++i)
+  {
+    const Piece p = board->cell(1 + i / 3, 1 + i % 3)->piece();
+    const std::uint16_t bit = static_cast<std::uint16_t>(1u << i);
+    if (p == firstPiece)
+    {
+      firstMask = static_cast<std::uint16_t>(firstMask | bit);
+    }
+    else if (p == secondPiece)
+    {
+      secondMask = static_cast<std::uint16_t>(secondMask | bit);
     }
     else
     {
-      _score = -1 * val;
+      ++blanks;
     }
   }
-  else if ( !_board->hasBlankCell() )
+
+  MoveResult result;
+  ++result.nodes;
+
+  if (hasWinMask(firstMask))
   {
-    _score = 0;
+    result.score = 1 + blanks;
+    return result;
   }
-  else
+  if (hasWinMask(secondMask))
   {
-    int val = _maximize ? INT_MIN : INT_MAX;
+    result.score = -(1 + blanks);
+    return result;
+  }
+  if (blanks == 0)
+  {
+    result.score = 0;
+    return result;
+  }
 
-    for (int i = 0; i < 9; ++i)
+  const std::uint16_t occupied = static_cast<std::uint16_t>(firstMask | secondMask);
+  int bestScore = maximize ? INT_MIN : INT_MAX;
+  int bestIdx = -1;
+
+  for (int i = 0; i < 9; ++i)
+  {
+    const std::uint16_t bit = static_cast<std::uint16_t>(1u << i);
+    if ((occupied & bit) == 0)
     {
-      if ( NULL != _child[i] )
+      const int s = maximize
+          ? dfs(static_cast<std::uint16_t>(firstMask | bit), secondMask,
+                blanks - 1, false, result.nodes)
+          : dfs(firstMask, static_cast<std::uint16_t>(secondMask | bit),
+                blanks - 1, true, result.nodes);
+      if (maximize ? (s > bestScore) : (s < bestScore))
       {
-        int childScore = _child[i]->score();
-
-        val = _maximize ? std::max(val, childScore) : std::min(val, childScore);
-
-        int r = i / 3;
-        int c = i % 3;
-        if ( val == childScore ) _cell = _board->cell(1 + r, 1 + c);
+        bestScore = s;
+        bestIdx = i;
       }
     }
-
-    _score = val;
   }
- 
-  return _score;
+
+  result.score = bestScore;
+  if (bestIdx >= 0)
+  {
+    result.cell = board->cell(1 + bestIdx / 3, 1 + bestIdx % 3);
+  }
+  return result;
 }
 
 Cell *
 UnbeatableStrategy::minimax(Board * board, bool maximize)
 {
-  Config * root = new Config(board, maximize);
-  root->buildTree();
-
-  int score = root->score();
+  const MoveResult res = findBestMove(board, maximize);
 
   if ( DEBUG )
-    std::cerr << "best score achievable: " << score << std::endl;
+    std::cerr << "best score achievable: " << res.score << std::endl;
 
-  Cell * res = root->bestCell();
-
-  delete root;
-
-  return res;
+  return res.cell;
 }
 
 void
@@ -161,6 +185,10 @@ UnbeatableStrategy::requestNextBestMoveOn(Board * board)
     std::cerr << "Thinking..." << std::endl;
 
   Cell * bestMove = minimax(board, true);
+  if (bestMove == nullptr)
+  {
+    return;
+  }
 
   std::string msg = "AI's move is: ";
   msg += (char)( '0' + bestMove->x() + 1 );
