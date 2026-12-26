@@ -41,3 +41,29 @@ Each benchmark case runs in its own subprocess via `benchmarks/run_bench.sh` so 
 | naive_turn | 1 | 1000.106 | 1000.106 | 6 | 4 | 96 | 0.1 | 3.41 | headless listener detached |
 
 All deterministic counts (`Allocs`, `Leaked Allocs`, `Leaked Bytes`, and `Peak Live (KiB)`) matched identically on local ARM64 (GCC 14.2) and CI x86_64 (GCC 15).
+
+## PR #2 (`Board` inline storage, `constexpr` win lines, value iterators & `Board` leak gate)
+
+- Commit measured: `302fbd918daa14b8f3fe845e89bdcd8d91268401`
+- CI run: [C/C++ CI #51909540233](https://github.com/jahid90/tic-tac-toe/actions/runs/51909540233)
+- Runner: `ubuntu-latest` (`ubuntu-26.04`, image version `20261214.36.1`, GCC 15)
+- Gates enforced: `check-board-leaks` (`0` allocs, `0` leaks on `board_ops`) and `test-board-asan` (headless `--board-only` under ASan/LSan, zero leaks)
+
+| Case | Iters | Total (ms) | Per-iter (ms) | Allocs | Leaked Allocs | Leaked Bytes | Peak Live (KiB) | Peak RSS (MiB) | Notes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| board_ops | 10000 | 1.600 | 0.000 | 0 | 0 | 0 | 0.0 | 3.27 | ok |
+| minimax_k9_cold | 1 | 370.219 | 370.219 | 2959229 | 986409 | 142042896 | 238896.0 | 379.50 | score=0 move=(3,3) |
+| minimax_k9_warm | 0 | n/a | n/a | n/a | n/a | n/a | n/a | 379.61 | skipped (cold leaked >100 MiB; no cache) |
+| minimax_k8 | 1 | 41.440 | 41.440 | 328802 | 109600 | 15782400 | 26543.9 | 45.27 | score=0 move=(2,2) |
+| minimax_k5 | 10 | 0.887 | 0.089 | 9770 | 3250 | 468000 | 490.1 | 4.16 | score=3 move=(3,1) |
+| naive_turn | 1 | 1000.131 | 1000.131 | 2 | 0 | 0 | 0.0 | 3.36 | headless listener detached |
+
+### Delta vs PR #1 Baseline (`ubuntu-26.04`)
+
+- `board_ops` (10,000 iters): `26.251 ms` -> `1.600 ms` (**16.4× faster**), `700,000` allocs -> `0`, `470,000` leaked (`11,280,000 B`) -> `0`, RSS `39.14` -> `3.27 MiB` (**12.0× lower**).
+- `minimax_k9_cold`: `1,749.917 ms` -> `370.219 ms` (**4.7× faster**), `29,876,759` allocs -> `2,959,229` (**10.1× fewer**), `17,053,440` leaked (`847,248,156 B`) -> `986,409` (`142,042,896 B`, **6.0× less leaked**), RSS `1,921.62` -> `379.50 MiB` (**5.1× lower**).
+- `minimax_k8`: `187.345 ms` -> `41.440 ms` (**4.5× faster**), `1,904,720` leaked (`94,375,680 B`) -> `109,600` (`15,782,400 B`, **6.0× less leaked**), RSS `217.27` -> `45.27 MiB` (**4.8× lower**).
+- `minimax_k5` (10 iters): `4.564 ms` -> `0.887 ms` (**5.1× faster**), `61,300` leaked (`2,914,200 B`) -> `3,250` (`468,000 B`, **6.2× less leaked**), RSS `9.61` -> `4.16 MiB` (**2.3× lower**).
+- `naive_turn`: `1,000.106 ms` -> `1,000.131 ms` (still blocked on `sleep_for(1s)` until PR #5), `6` allocs -> `2`, `4` leaked (`96 B`) -> `0` (`0 B`).
+
+Remaining `minimax_*` leaks (`986,409` `Board` objects × `144 B` = `142,042,896 B` on `k=9`) come from `Config::buildTree()`/`~Config()` and are removed in PR #3. All deterministic counts matched identically on local ARM64 (GCC 14.2) and CI x86_64 (GCC 15).
