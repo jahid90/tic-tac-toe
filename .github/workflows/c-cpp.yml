@@ -21,3 +21,10 @@ jobs:
       env:
         QT_SELECT: qt5
       run: ./build.sh
+    - name: Test
+      env:
+        QT_SELECT: qt5
+      run: |
+        make clean
+        (cd tests && qmake TicTacToeTests.pro && make)
+        ./gen/out/tictactoe_tests
