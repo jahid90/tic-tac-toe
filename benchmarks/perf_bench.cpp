@@ -218,15 +218,19 @@ int run_board_ops(int iters, bool check_zero_leaks) {
   return 0;
 }
 
-int run_minimax_case(const std::string &name, Board &board, int iters,
-                     bool expect_draw_score, bool check_zero_leaks) {
-  UnbeatableStrategy strategy;
+int run_minimax_case(const std::string &name, Board &board,
+                     UnbeatableStrategy &strategy, int iters,
+                     bool expect_draw_score, bool clear_before_iter,
+                     bool check_zero_leaks) {
   UnbeatableStrategy::MoveResult last_res;
 
   begin_tracking();
   const auto t0 = std::chrono::steady_clock::now();
 
   for (int i = 0; i < iters; ++i) {
+    if (clear_before_iter) {
+      strategy.clearCache();
+    }
     last_res = strategy.findBestMove(&board, true);
     require(last_res.cell != nullptr && last_res.cell->isBlank(),
             "minimax returned invalid move");
@@ -269,8 +273,8 @@ int run_minimax_k9_warm(int iters, bool check_zero_leaks) {
     return 0;
   }
 
-  return run_minimax_case("minimax_k9_warm", board, iters, true,
-                          check_zero_leaks);
+  return run_minimax_case("minimax_k9_warm", board, strategy, iters, true,
+                          false, check_zero_leaks);
 }
 
 int run_naive_turn(int iters, bool check_zero_leaks) {
@@ -442,26 +446,29 @@ int main(int argc, char **argv) {
                        check_zero_leaks);
   } else if (case_name == "minimax_k9_cold") {
     Board board;
-    rc = run_minimax_case("minimax_k9_cold", board,
-                          iters_override > 0 ? iters_override : 1, true,
+    UnbeatableStrategy strategy;
+    rc = run_minimax_case("minimax_k9_cold", board, strategy,
+                          iters_override > 0 ? iters_override : 1, true, true,
                           check_zero_leaks);
   } else if (case_name == "minimax_k9_warm") {
     rc = run_minimax_k9_warm(iters_override > 0 ? iters_override : 1,
                              check_zero_leaks);
   } else if (case_name == "minimax_k8") {
     Board board;
+    UnbeatableStrategy strategy;
     board.cell(1, 1)->setPiece(Piece::OH);
-    rc = run_minimax_case("minimax_k8", board,
-                          iters_override > 0 ? iters_override : 1, true,
+    rc = run_minimax_case("minimax_k8", board, strategy,
+                          iters_override > 0 ? iters_override : 1, true, true,
                           check_zero_leaks);
   } else if (case_name == "minimax_k5") {
     Board board;
+    UnbeatableStrategy strategy;
     board.cell(1, 1)->setPiece(Piece::CROSS);
     board.cell(1, 2)->setPiece(Piece::OH);
     board.cell(2, 2)->setPiece(Piece::CROSS);
     board.cell(3, 3)->setPiece(Piece::OH);
-    rc = run_minimax_case("minimax_k5", board,
-                          iters_override > 0 ? iters_override : 10, false,
+    rc = run_minimax_case("minimax_k5", board, strategy,
+                          iters_override > 0 ? iters_override : 10, false, true,
                           check_zero_leaks);
   } else if (case_name == "naive_turn") {
     rc = run_naive_turn(iters_override > 0 ? iters_override : 1,
