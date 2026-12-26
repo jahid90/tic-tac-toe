@@ -33,7 +33,7 @@ IBoardIterator::operator*()
 }
 
 bool
-IBoardIterator::operator==(const IBoardIterator & other)
+IBoardIterator::operator==(const IBoardIterator & other) const
 {
   return _board == other._board
       && _r == other._r
@@ -41,7 +41,7 @@ IBoardIterator::operator==(const IBoardIterator & other)
 }
 
 bool
-IBoardIterator::operator!=(const IBoardIterator & other)
+IBoardIterator::operator!=(const IBoardIterator & other) const
 {
   return !( *this == other );
 }

@@ -11,14 +11,15 @@ class IBoardIterator
 {
   public:
     IBoardIterator(Board *, int, int);
+    IBoardIterator(const IBoardIterator &) = default;
+    IBoardIterator & operator=(const IBoardIterator &) = default;
     virtual ~IBoardIterator();
     std::string toString();
 
-    bool operator==(const IBoardIterator &);
-    bool operator!=(const IBoardIterator &);
+    bool operator==(const IBoardIterator &) const;
+    bool operator!=(const IBoardIterator &) const;
     Cell & operator*();
     virtual IBoardIterator & operator++() = 0;
-    virtual IBoardIterator & operator++(int) = 0;
 
     void reset();
 

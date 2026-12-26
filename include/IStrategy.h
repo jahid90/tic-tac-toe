@@ -10,6 +10,7 @@ class Player;
 class IStrategy
 {
   public:
+    virtual ~IStrategy() = default;
     virtual std::string toString() = 0;
     virtual void requestNextBestMoveOn(Board *) = 0;
 };

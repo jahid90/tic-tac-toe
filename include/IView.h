@@ -22,6 +22,7 @@ class IView
     class Listener
     {
       public:
+        virtual ~Listener() = default;
         virtual void cellSelected(int, int) = 0;
     };
 
