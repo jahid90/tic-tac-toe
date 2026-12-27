@@ -1,6 +1,8 @@
 #ifndef __IVIEWS_H__
 #define __IVIEWS_H__
 
+#include <functional>
+
 #include "CommonIncludes.h"
 
 enum class Piece;
@@ -18,6 +20,7 @@ class IView
     virtual void setStatusMessage(std::string) = 0;
     virtual void waitForMove() = 0;
     virtual void freezeView() = 0;
+    virtual void scheduleDelayedAction(int delayMs, std::function<void()> action);
 
     class Listener
     {

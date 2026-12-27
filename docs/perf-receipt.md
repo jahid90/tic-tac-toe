@@ -121,3 +121,27 @@ All deterministic allocation, leak, and node counts matched identically on local
 - Memory tradeoff: Peak RSS for `minimax_*` increased slightly (`3.41` -> `3.74–3.79 MiB`) due to the pre-allocated `153.8 KiB` transposition table (still >500× below PR #1 baseline `1,921.62 MiB`).
 
 All deterministic allocation, leak, and node counts matched identically on local ARM64 (GCC 14.2) and CI x86_64 (GCC 15).
+
+## PR #5 (`NaiveStrategy` non-blocking GUI timer & draw-check cleanup)
+
+- Commit measured: `fd8eabc4b2ad7ffc046485f8dea5c6cad262533a`
+- CI run: [C/C++ CI #52033660162](https://github.com/jahid90/tic-tac-toe/actions/runs/52033660162)
+- Runner: `ubuntu-latest` (`ubuntu-26.04`, image version `20261214.36.1`, GCC 15)
+- Gates enforced: `test-asan` (full suite including `testNaiveStrategyAndDelayedScheduling()` under ASan/LSan, zero leaks) and `check-leaks` (zero leaks across all 6 cases)
+
+| Case | Iters | Total (ms) | Per-iter (ms) | Allocs | Leaked Allocs | Leaked Bytes | Peak Live (KiB) | Peak RSS (MiB) | Notes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| board_ops | 10000 | 1.196 | 0.000 | 0 | 0 | 0 | 0.0 | 3.41 | ok |
+| minimax_k9_cold | 1 | 0.055 | 0.055 | 0 | 0 | 0 | 0.0 | 3.74 | score=0 move=(2,2) nodes=2159 |
+| minimax_k9_warm | 1 | 0.000 | 0.000 | 0 | 0 | 0 | 0.0 | 3.74 | score=0 move=(2,2) nodes=1 |
+| minimax_k8 | 1 | 0.024 | 0.024 | 0 | 0 | 0 | 0.0 | 3.78 | score=0 move=(2,2) nodes=749 |
+| minimax_k5 | 10 | 0.008 | 0.001 | 0 | 0 | 0 | 0.0 | 3.79 | score=3 move=(3,1) nodes=56 |
+| naive_turn | 1 | 0.004 | 0.004 | 2 | 0 | 0 | 0.0 | 3.48 | headless listener detached |
+
+### Delta vs PR #4 and PR #1 Baseline (`ubuntu-26.04`)
+
+- `naive_turn`: `1,000.123 ms` -> `0.004 ms` (eliminated blocking `std::this_thread::sleep_for(1s)` and duplicate `hasBlankCell()` scan; GUI keeps a non-blocking 1s single-shot `QTimer` with board input disabled during the wait and cancelled on `reset()`, `freezeView()`, re-schedule, and `~GuiView()`), `2` allocs, `0` leaks (vs `6` allocs / `4` leaked / `96 B` in PR #1).
+- `GameController::playTurn()`: removed redundant second `hasWinner()` call on draw (`else if (!hasWinner())` -> `else`).
+- `board_ops` and `minimax_*` deterministic counts unchanged (`0` allocs, `0` leaks, `2159` / `1` / `749` / `56` nodes); timing differences are minor runner noise.
+
+All deterministic allocation, leak, and node counts matched identically on local ARM64 (GCC 14.2) and CI x86_64 (GCC 15).

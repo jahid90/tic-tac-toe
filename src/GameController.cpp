@@ -147,7 +147,7 @@ GameController::playTurn()
 
     makeMove();
   }
-  else if ( !hasWinner() )
+  else
   {
     view()->setStatusMessage( "Game is a draw! Well played both!" );
     view()->freezeView();

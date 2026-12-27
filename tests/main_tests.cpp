@@ -1,11 +1,14 @@
 #include <cassert>
+#include <chrono>
 #include <iostream>
+#include <streambuf>
 #include <string>
 
 #include "ArgumentsParser.h"
 #include "Board.h"
 #include "Cell.h"
 #include "BoardRowIterator.h"
+#include "ConsoleView.h"
 #include "GameController.h"
 #include "NaiveStrategy.h"
 #include "Piece.h"
@@ -324,6 +327,113 @@ void testMinimaxExhaustiveUnbeatable() {
   }
 }
 
+class NullStreambuf : public std::streambuf {
+ protected:
+  int_type overflow(int_type c) override { return c; }
+  std::streamsize xsputn(const char *, std::streamsize n) override { return n; }
+};
+
+class RecordingListener : public IView::Listener {
+ public:
+  int calls = 0;
+  int lastRow = 0;
+  int lastCol = 0;
+
+  void cellSelected(int r, int c) override {
+    ++calls;
+    lastRow = r;
+    lastCol = c;
+  }
+};
+
+class DeferredTestView : public IView {
+ public:
+  int lastDelayMs = -1;
+  std::function<void()> pending;
+
+  void init() override {}
+  void reset() override { pending = nullptr; }
+  void markCell(int, int, Piece) override {}
+  void clearCell(int, int) override {}
+  void setStatusMessage(std::string) override {}
+  void waitForMove() override {}
+  void freezeView() override { pending = nullptr; }
+  void scheduleDelayedAction(int delayMs,
+                             std::function<void()> action) override {
+    lastDelayMs = delayMs;
+    pending = std::move(action);
+  }
+
+  void firePending() {
+    auto action = std::move(pending);
+    pending = nullptr;
+    if (action) action();
+  }
+};
+
+void testNaiveStrategyAndDelayedScheduling() {
+  // 1. NaiveStrategy executes immediately in console/headless mode and handles full board
+  NaiveStrategy naive;
+  Board board;
+  NullStreambuf nullBuf;
+  RecordingListener listener;
+  IView *view = GameController::instance()->view();
+  view->detachlistener();
+  view->attachListener(&listener);
+  std::streambuf *oldBuf = std::cout.rdbuf(&nullBuf);
+
+  const auto t0 = std::chrono::steady_clock::now();
+  naive.requestNextBestMoveOn(&board);
+  const auto t1 = std::chrono::steady_clock::now();
+  const double elapsedMs =
+      std::chrono::duration<double, std::milli>(t1 - t0).count();
+  assert(listener.calls == 1);
+  assert(listener.lastRow == 1 && listener.lastCol == 1);
+  assert(elapsedMs < 200.0);
+
+  board.cell(1, 1)->setPiece(Piece::CROSS);
+  naive.requestNextBestMoveOn(&board);
+  assert(listener.calls == 2);
+  assert(listener.lastRow == 1 && listener.lastCol == 2);
+
+  for (int r = 1; r <= 3; ++r) {
+    for (int c = 1; c <= 3; ++c) {
+      board.cell(r, c)->setPiece(Piece::CROSS);
+    }
+  }
+  naive.requestNextBestMoveOn(&board);
+  assert(listener.calls == 2);
+
+  std::cout.rdbuf(oldBuf);
+  view->detachlistener();
+  view->attachListener(GameController::instance());
+
+  // 2. ConsoleView inherits default immediate execution
+  ConsoleView consoleView;
+  int syncCalls = 0;
+  consoleView.scheduleDelayedAction(1000, [&syncCalls]() { ++syncCalls; });
+  assert(syncCalls == 1);
+
+  // 3. Deferred view contract: delay, fire, and cancel on reset/freeze
+  DeferredTestView deferred;
+  int fired = 0;
+  deferred.scheduleDelayedAction(1000, [&fired]() { ++fired; });
+  assert(deferred.lastDelayMs == 1000);
+  assert(fired == 0);
+  deferred.firePending();
+  assert(fired == 1);
+
+  deferred.scheduleDelayedAction(1000, [&fired]() { ++fired; });
+  deferred.reset();
+  deferred.firePending();
+  assert(fired == 1);
+
+  deferred.scheduleDelayedAction(1000, [&fired]() { ++fired; });
+  deferred.freezeView();
+  deferred.firePending();
+  assert(fired == 1);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -345,6 +455,7 @@ int main(int argc, char **argv) {
   testBoardIterator();
   testBoardWinningPatterns();
   testBoardAllWinningPatternsAndDraw();
+  testNaiveStrategyAndDelayedScheduling();
   if (!boardOnly) {
     testMinimaxTakesWinAndBlocks();
     testMinimaxBoundedTactics();
