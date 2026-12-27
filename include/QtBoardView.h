@@ -30,7 +30,6 @@ class QtBoardView : public QMainWindow
     void connectMessageDispatchWithCell();
     void connectCellClickWithHelper();
     void connectCellClickWithCellComponents();
-    void setupCellsToUseScaledContents();
 };
 
 #endif // __QT_BOARD_VIEW_H__

@@ -20,13 +20,22 @@ jobs:
     - name: Build
       env:
         QT_SELECT: qt5
-      run: ./build.sh
+      run: |
+        t0=$(date +%s%3N)
+        ./build.sh
+        t1=$(date +%s%3N)
+        ./build.sh
+        t2=$(date +%s%3N)
+        echo "clean_build_ms=$((t1 - t0))"
+        echo "incremental_build_ms=$((t2 - t1))"
+        echo "binary_bytes=$(stat -c%s gen/out/tictactoe)"
+        echo "qrc_cpp_bytes=$(stat -c%s gen/rcc/qrc_images.cpp)"
     - name: Test
       env:
         QT_SELECT: qt5
       run: |
         make clean
-        (cd tests && qmake TicTacToeTests.pro && make)
+        (cd tests && qmake TicTacToeTests.pro && make -j$(nproc))
         ./gen/out/tictactoe_tests
     - name: Headless Tests & Benchmarks
       run: |

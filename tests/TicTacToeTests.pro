@@ -62,4 +62,7 @@ UI_DIR = ../gen/include
 MOC_DIR = ../gen/src
 RCC_DIR = ../gen/rcc
 
-QMAKE_CXXFLAGS += -std=c++17 -g
+!CONFIG(debug, debug|release): CONFIG += release
+
+QMAKE_CXXFLAGS += -std=c++17
+QMAKE_CXXFLAGS_RELEASE += -O2

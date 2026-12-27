@@ -33,7 +33,11 @@ QtBoardView::QtBoardView(QMainWindow * parent)
 
   initSignalsAndSlots();
 
-  setupCellsToUseScaledContents();
+  uiboard()->cell_11->ensurePolished();
+  const int fw = uiboard()->cell_11->frameWidth();
+  const QSize cellContentsSize =
+      uiboard()->cell_11->maximumSize() - QSize(2 * fw, 2 * fw);
+  _helper->initPixmaps(cellContentsSize);
 
   _helper->clearBoard();
 }
@@ -101,20 +105,6 @@ QtBoardView::connectCellClickWithHelper()
       _helper, SLOT (cellClicked()) );
   connect( uiboard()->cell_33, SIGNAL (clicked()),
       _helper, SLOT (cellClicked()) );
-}
-
-void
-QtBoardView::setupCellsToUseScaledContents()
-{
-  uiboard()->cell_11->setScaledContents(true);
-  uiboard()->cell_12->setScaledContents(true);
-  uiboard()->cell_13->setScaledContents(true);
-  uiboard()->cell_21->setScaledContents(true);
-  uiboard()->cell_22->setScaledContents(true);
-  uiboard()->cell_23->setScaledContents(true);
-  uiboard()->cell_31->setScaledContents(true);
-  uiboard()->cell_32->setScaledContents(true);
-  uiboard()->cell_33->setScaledContents(true);
 }
 
 void

@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QPair>
 #include <QPixmap>
+#include <QSize>
 
 #include "Piece.h"
 
@@ -21,16 +22,22 @@ class BoardActionsHelper : public QObject
     static BoardActionsHelper * instance();
     static void nullify();
 
+    void initPixmaps(const QSize &targetSize);
     void markCell(int, int, Piece);
     void clearBoard();
     void init(IView *);
 
   private:
-    void cellClicked(int, int, QPixmap);
-    void markCell(int, int, QPixmap);
+    const QPixmap & iconForPiece(Piece p);
+    void markCell(int, int, const QPixmap &);
 
     QMap<QString, QPair<int, int> > cellMap;
     IView * _backingView;
+    QPixmap _xPixmap;
+    QPixmap _oPixmap;
+    QPixmap _blankPixmap;
+    QSize _pixmapSize;
+    bool _pixmapsInitialized;
 
     static BoardActionsHelper * _instance;
 
