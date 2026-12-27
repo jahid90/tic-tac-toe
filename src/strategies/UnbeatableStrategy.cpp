@@ -1,5 +1,7 @@
 #include "UnbeatableStrategy.h"
 
+#include <algorithm>
+
 #include "Board.h"
 #include "CommonIncludes.h"
 #include "GameController.h"
@@ -21,6 +23,16 @@ constexpr std::uint16_t kWinMasks[8] = {
     0b001010100,  // anti diag (2, 4, 6)
 };
 
+constexpr int kMoveOrder[9] = {4, 0, 2, 6, 8, 1, 3, 5, 7};
+constexpr int kPow3[9] = {1, 3, 9, 27, 81, 243, 729, 2187, 6561};
+
+constexpr std::uint8_t kTTExact = 1;
+constexpr std::uint8_t kTTLower = 2;
+constexpr std::uint8_t kTTUpper = 3;
+
+constexpr int kAlphaInit = -100;
+constexpr int kBetaInit = 100;
+
 inline bool hasWinMask(std::uint16_t mask)
 {
   for (const std::uint16_t win : kWinMasks)
@@ -33,8 +45,29 @@ inline bool hasWinMask(std::uint16_t mask)
   return false;
 }
 
-int dfs(std::uint16_t firstMask, std::uint16_t secondMask, int blanks,
-        bool maximize, std::uint64_t & nodes)
+}  // namespace
+
+UnbeatableStrategy::UnbeatableStrategy()
+    : _tt(kTableSize)
+    , _gen(1)
+{
+}
+
+void
+UnbeatableStrategy::clearCache()
+{
+  ++_gen;
+  if (_gen == 0)
+  {
+    std::fill(_tt.begin(), _tt.end(), TTEntry{});
+    _gen = 1;
+  }
+}
+
+int
+UnbeatableStrategy::alphabeta(std::uint16_t firstMask, std::uint16_t secondMask,
+                              int blanks, bool maximize, int alpha, int beta,
+                              int key, std::uint64_t & nodes)
 {
   ++nodes;
 
@@ -51,44 +84,95 @@ int dfs(std::uint16_t firstMask, std::uint16_t secondMask, int blanks,
     return 0;
   }
 
-  const std::uint16_t occupied = static_cast<std::uint16_t>(firstMask | secondMask);
-  if (maximize)
+  const int alphaOrig = alpha;
+  const int betaOrig = beta;
+  TTEntry & entry = _tt[static_cast<std::size_t>(key * 2 + (maximize ? 1 : 0))];
+  if (entry.gen == _gen)
   {
-    int best = INT_MIN;
-    for (int i = 0; i < 9; ++i)
+    if (entry.flag == kTTExact)
     {
-      const std::uint16_t bit = static_cast<std::uint16_t>(1u << i);
-      if ((occupied & bit) == 0)
+      return entry.score;
+    }
+    if (entry.flag == kTTLower)
+    {
+      if (entry.score > alpha)
       {
-        const int s = dfs(static_cast<std::uint16_t>(firstMask | bit),
-                          secondMask, blanks - 1, false, nodes);
-        if (s > best)
-        {
-          best = s;
-        }
+        alpha = entry.score;
       }
     }
-    return best;
+    else if (entry.flag == kTTUpper)
+    {
+      if (entry.score < beta)
+      {
+        beta = entry.score;
+      }
+    }
+    if (alpha >= beta)
+    {
+      return entry.score;
+    }
   }
 
-  int best = INT_MAX;
-  for (int i = 0; i < 9; ++i)
+  const std::uint16_t occupied = static_cast<std::uint16_t>(firstMask | secondMask);
+  int best = maximize ? kAlphaInit : kBetaInit;
+  int bestMove = -1;
+
+  for (const int i : kMoveOrder)
   {
     const std::uint16_t bit = static_cast<std::uint16_t>(1u << i);
-    if ((occupied & bit) == 0)
+    if ((occupied & bit) != 0)
     {
-      const int s = dfs(firstMask, static_cast<std::uint16_t>(secondMask | bit),
-                        blanks - 1, true, nodes);
+      continue;
+    }
+
+    if (maximize)
+    {
+      const int s = alphabeta(static_cast<std::uint16_t>(firstMask | bit),
+                              secondMask, blanks - 1, false, alpha, beta,
+                              key + kPow3[i], nodes);
+      if (s > best)
+      {
+        best = s;
+        bestMove = i;
+      }
+      if (best > alpha)
+      {
+        alpha = best;
+      }
+      if (alpha >= beta)
+      {
+        break;
+      }
+    }
+    else
+    {
+      const int s = alphabeta(firstMask,
+                              static_cast<std::uint16_t>(secondMask | bit),
+                              blanks - 1, true, alpha, beta,
+                              key + 2 * kPow3[i], nodes);
       if (s < best)
       {
         best = s;
+        bestMove = i;
+      }
+      if (best < beta)
+      {
+        beta = best;
+      }
+      if (alpha >= beta)
+      {
+        break;
       }
     }
   }
+
+  const std::uint8_t flag = (best <= alphaOrig)
+      ? kTTUpper
+      : ((best >= betaOrig) ? kTTLower : kTTExact);
+  entry = TTEntry{_gen, flag, static_cast<std::int8_t>(best),
+                  static_cast<std::int8_t>(bestMove)};
   return best;
 }
-
-}  // namespace
 
 UnbeatableStrategy::MoveResult
 UnbeatableStrategy::findBestMove(Board * board, bool maximize)
@@ -99,6 +183,7 @@ UnbeatableStrategy::findBestMove(Board * board, bool maximize)
   std::uint16_t firstMask = 0;
   std::uint16_t secondMask = 0;
   int blanks = 0;
+  int key = 0;
 
   for (int i = 0; i < 9; ++i)
   {
@@ -107,10 +192,12 @@ UnbeatableStrategy::findBestMove(Board * board, bool maximize)
     if (p == firstPiece)
     {
       firstMask = static_cast<std::uint16_t>(firstMask | bit);
+      key += kPow3[i];
     }
     else if (p == secondPiece)
     {
       secondMask = static_cast<std::uint16_t>(secondMask | bit);
+      key += 2 * kPow3[i];
     }
     else
     {
@@ -137,27 +224,63 @@ UnbeatableStrategy::findBestMove(Board * board, bool maximize)
     return result;
   }
 
+  TTEntry & rootEntry = _tt[static_cast<std::size_t>(key * 2 + (maximize ? 1 : 0))];
+  if (rootEntry.gen == _gen && rootEntry.flag == kTTExact && rootEntry.bestMove >= 0)
+  {
+    result.score = rootEntry.score;
+    result.cell = board->cell(1 + rootEntry.bestMove / 3, 1 + rootEntry.bestMove % 3);
+    return result;
+  }
+
   const std::uint16_t occupied = static_cast<std::uint16_t>(firstMask | secondMask);
-  int bestScore = maximize ? INT_MIN : INT_MAX;
+  int alpha = kAlphaInit;
+  int beta = kBetaInit;
+  int bestScore = maximize ? kAlphaInit : kBetaInit;
   int bestIdx = -1;
 
-  for (int i = 0; i < 9; ++i)
+  for (const int i : kMoveOrder)
   {
     const std::uint16_t bit = static_cast<std::uint16_t>(1u << i);
-    if ((occupied & bit) == 0)
+    if ((occupied & bit) != 0)
     {
-      const int s = maximize
-          ? dfs(static_cast<std::uint16_t>(firstMask | bit), secondMask,
-                blanks - 1, false, result.nodes)
-          : dfs(firstMask, static_cast<std::uint16_t>(secondMask | bit),
-                blanks - 1, true, result.nodes);
-      if (maximize ? (s > bestScore) : (s < bestScore))
+      continue;
+    }
+
+    if (maximize)
+    {
+      const int s = alphabeta(static_cast<std::uint16_t>(firstMask | bit),
+                              secondMask, blanks - 1, false, alpha, beta,
+                              key + kPow3[i], result.nodes);
+      if (s > bestScore)
       {
         bestScore = s;
         bestIdx = i;
       }
+      if (bestScore > alpha)
+      {
+        alpha = bestScore;
+      }
+    }
+    else
+    {
+      const int s = alphabeta(firstMask,
+                              static_cast<std::uint16_t>(secondMask | bit),
+                              blanks - 1, true, alpha, beta,
+                              key + 2 * kPow3[i], result.nodes);
+      if (s < bestScore)
+      {
+        bestScore = s;
+        bestIdx = i;
+      }
+      if (bestScore < beta)
+      {
+        beta = bestScore;
+      }
     }
   }
+
+  rootEntry = TTEntry{_gen, kTTExact, static_cast<std::int8_t>(bestScore),
+                      static_cast<std::int8_t>(bestIdx)};
 
   result.score = bestScore;
   if (bestIdx >= 0)

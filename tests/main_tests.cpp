@@ -247,7 +247,7 @@ void testMinimaxBoundedTactics() {
 }
 
 void verifyNeverLoses(Board &board, UnbeatableStrategy &strategy, bool aiTurn,
-                      int &terminalGames) {
+                      bool clearEachMove, int &terminalGames) {
   if (board.hasWinner()) {
     assert(board.winner() != GameController::instance()->secondPlayer());
     ++terminalGames;
@@ -259,10 +259,13 @@ void verifyNeverLoses(Board &board, UnbeatableStrategy &strategy, bool aiTurn,
   }
 
   if (aiTurn) {
+    if (clearEachMove) {
+      strategy.clearCache();
+    }
     const auto res = strategy.findBestMove(&board, true);
     assert(res.cell != NULL && res.cell->isBlank());
     res.cell->setPiece(Piece::CROSS);
-    verifyNeverLoses(board, strategy, false, terminalGames);
+    verifyNeverLoses(board, strategy, false, clearEachMove, terminalGames);
     res.cell->setPiece(Piece::BLANK);
   } else {
     for (int r = 1; r <= 3; ++r) {
@@ -270,7 +273,7 @@ void verifyNeverLoses(Board &board, UnbeatableStrategy &strategy, bool aiTurn,
         Cell *cell = board.cell(r, c);
         if (cell->isBlank()) {
           cell->setPiece(Piece::OH);
-          verifyNeverLoses(board, strategy, true, terminalGames);
+          verifyNeverLoses(board, strategy, true, clearEachMove, terminalGames);
           cell->setPiece(Piece::BLANK);
         }
       }
@@ -285,21 +288,38 @@ void testMinimaxExhaustiveUnbeatable() {
   const auto rootRes = strategy.findBestMove(&empty, true);
   assert(rootRes.score == 0);
   assert(rootRes.cell != NULL && rootRes.cell->isBlank());
-  assert(rootRes.nodes == 549946);
+  assert(rootRes.nodes == 2159);
 
-  // AI moves first
-  int aiFirstGames = 0;
-  verifyNeverLoses(empty, strategy, true, aiFirstGames);
-  assert(aiFirstGames > 0);
+  // Warm cache hits root EXACT entry immediately
+  const auto warmRes = strategy.findBestMove(&empty, true);
+  assert(warmRes.score == 0);
+  assert(warmRes.cell == rootRes.cell);
+  assert(warmRes.nodes == 1);
 
-  // Human moves first from every possible opening cell
-  for (int r = 1; r <= 3; ++r) {
-    for (int c = 1; c <= 3; ++c) {
-      Board b;
-      b.cell(r, c)->setPiece(Piece::OH);
-      int games = 0;
-      verifyNeverLoses(b, strategy, true, games);
-      assert(games > 0);
+  // clearCache() restores cold search
+  strategy.clearCache();
+  const auto coldAgain = strategy.findBestMove(&empty, true);
+  assert(coldAgain.score == 0);
+  assert(coldAgain.cell == rootRes.cell);
+  assert(coldAgain.nodes == 2159);
+
+  for (int pass = 0; pass < 2; ++pass) {
+    const bool clearEachMove = (pass == 1);
+
+    // AI moves first
+    int aiFirstGames = 0;
+    verifyNeverLoses(empty, strategy, true, clearEachMove, aiFirstGames);
+    assert(aiFirstGames > 0);
+
+    // Human moves first from every possible opening cell
+    for (int r = 1; r <= 3; ++r) {
+      for (int c = 1; c <= 3; ++c) {
+        Board b;
+        b.cell(r, c)->setPiece(Piece::OH);
+        int games = 0;
+        verifyNeverLoses(b, strategy, true, clearEachMove, games);
+        assert(games > 0);
+      }
     }
   }
 }
