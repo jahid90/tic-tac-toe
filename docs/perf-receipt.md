@@ -145,3 +145,45 @@ All deterministic allocation, leak, and node counts matched identically on local
 - `board_ops` and `minimax_*` deterministic counts unchanged (`0` allocs, `0` leaks, `2159` / `1` / `749` / `56` nodes); timing differences are minor runner noise.
 
 All deterministic allocation, leak, and node counts matched identically on local ARM64 (GCC 14.2) and CI x86_64 (GCC 15).
+
+## PR #6 (GUI pixmap cache, unused asset removal & parallel incremental release build)
+
+- Commit measured: `231166e7fed714bdca2fa7590ba9ab11cc2f56ac`
+- CI run: [C/C++ CI #52034904765](https://github.com/jahid90/tic-tac-toe/actions/runs/52034904765)
+- Runner: `ubuntu-latest` (`ubuntu-26.04`, image version `20261214.36.1`, GCC 15)
+- Gates enforced: Qt5 `Build`/`Test`, `test-asan`, and `check-leaks` (zero leaks across all 6 cases)
+
+### Build, Binary & Asset Metrics (`ubuntu-26.04`)
+
+- Clean `Build` step: `15 s` (PR #5 serial with `-g`) -> `5 s` (`clean_build_ms=4966`, **3.0× faster**).
+- Incremental no-op rebuild (`./build.sh`): `15 ms`.
+- Qt5 `Test` step: `14 s` (PR #5 serial with `-g`) -> `4 s` (**3.5× faster**).
+- Total CI job duration: `64 s` (PR #5) -> `36 s`.
+- Release binary (`gen/out/tictactoe`): `667,064 B` (`651.4 KiB`, no unconditional `-g`).
+- Resource bundle (`gen/rcc/qrc_images.cpp`): `2,526,528 B` (`2.41 MiB`; removed unused `resources/images/x_n_o.png`, `89,849 B` / `87.7 KiB`).
+- GUI paint path: `x`, `o`, and `blank` pixmaps are pre-scaled once to the polished cell contents size in `BoardActionsHelper::initPixmaps()`; `setScaledContents(true)` and the wasted `getIcon()` click lookup are removed.
+
+### Runtime Benchmark Table (`ubuntu-26.04`)
+
+| Case | Iters | Total (ms) | Per-iter (ms) | Allocs | Leaked Allocs | Leaked Bytes | Peak Live (KiB) | Peak RSS (MiB) | Notes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| board_ops | 10000 | 0.902 | 0.000 | 0 | 0 | 0 | 0.0 | 3.39 | ok |
+| minimax_k9_cold | 1 | 0.038 | 0.038 | 0 | 0 | 0 | 0.0 | 3.79 | score=0 move=(2,2) nodes=2159 |
+| minimax_k9_warm | 1 | 0.000 | 0.000 | 0 | 0 | 0 | 0.0 | 3.76 | score=0 move=(2,2) nodes=1 |
+| minimax_k8 | 1 | 0.014 | 0.014 | 0 | 0 | 0 | 0.0 | 3.79 | score=0 move=(2,2) nodes=749 |
+| minimax_k5 | 10 | 0.005 | 0.001 | 0 | 0 | 0 | 0.0 | 3.74 | score=3 move=(3,1) nodes=56 |
+| naive_turn | 1 | 0.004 | 0.004 | 2 | 0 | 0 | 0.0 | 3.49 | headless listener detached |
+
+## 6-PR Cumulative Summary (PR #1 Baseline -> PR #6 Final, `ubuntu-26.04`)
+
+| Metric | PR #1 Baseline | PR #6 Final | Improvement |
+| --- | ---: | ---: | --- |
+| `board_ops` (10,000 iters) | `26.251 ms`, `700,000` allocs, `470,000` leaked (`11,280,000 B`), `39.14 MiB` RSS | `0.902 ms`, `0` allocs, `0` leaked, `3.39 MiB` RSS | **29.1× faster**, **0 allocs/leaks**, **11.5× lower RSS** |
+| `minimax_k9_cold` | `1,749.917 ms`, `29,876,759` allocs, `17,053,440` leaked (`847,248,156 B`), `1,921.62 MiB` RSS | `0.038 ms`, `0` allocs, `0` leaked, `3.79 MiB` RSS (`2,159` nodes) | **46,050.4× faster**, **0 allocs/leaks**, **507.0× lower RSS** |
+| `minimax_k9_warm` | skipped (cold leaked >100 MiB) | `0.000 ms` (<`0.001 ms`), `0` allocs, `0` leaked (`1` node) | Unblocked & O(1) warm hit |
+| `minimax_k8` | `187.345 ms`, `3,329,522` allocs, `1,904,720` leaked (`94,375,680 B`) | `0.014 ms`, `0` allocs, `0` leaked (`749` nodes) | **13,381.8× faster**, **0 allocs/leaks** |
+| `minimax_k5` (10 iters) | `4.564 ms`, `103,570` allocs, `61,300` leaked (`2,914,200 B`) | `0.005 ms`, `0` allocs, `0` leaked (`56` nodes) | **912.8× faster**, **0 allocs/leaks** |
+| `naive_turn` (headless) | `1,000.106 ms`, `6` allocs, `4` leaked (`96 B`) | `0.004 ms`, `2` allocs, `0` leaked (non-blocking `QTimer` in GUI) | Non-blocking GUI, **0 leaks** |
+| Clean Qt5 `Build` / `Test` (vs PR #5) | `15 s` / `14 s` (serial, `-g`) | `5 s` (`4,966 ms`) / `4 s` (parallel, release `-O2`; `15 ms` incremental) | **3.0× / 3.5× faster** |
+
+All deterministic allocation, leak, and node counts matched identically on local ARM64 (GCC 14.2) and CI x86_64 (GCC 15).
