@@ -29,3 +29,13 @@ IView::notify(int r, int c)
 {
   if ( NULL != _listener ) _listener->cellSelected(r, c);
 }
+
+void
+IView::scheduleDelayedAction(int delayMs, std::function<void()> action)
+{
+  (void)delayMs;
+  if (action)
+  {
+    action();
+  }
+}

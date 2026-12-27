@@ -2,7 +2,9 @@
 
 #include <QApplication>
 #include <QIcon>
+#include <QObject>
 #include <QString>
+#include <QTimer>
 
 #include "ArgumentsParser.h"
 #include "BoardActionsHelper.h"
@@ -34,6 +36,21 @@ GuiView::init()
   _guiBoard = new QtBoardView(NULL);
   _guiBoard->show();
 
+  _moveTimer = new QTimer();
+  _moveTimer->setSingleShot(true);
+  QObject::connect(_moveTimer, &QTimer::timeout, _moveTimer, [this]() {
+    auto action = std::move(_pendingAction);
+    _pendingAction = nullptr;
+    if (_guiBoard != nullptr)
+    {
+      _guiBoard->setAllCellsEnabled(true);
+    }
+    if (action)
+    {
+      action();
+    }
+  });
+
   if ( DEBUG ) 
     std::cerr << "init done. launching gui..." << std::endl;
 
@@ -48,10 +65,16 @@ GuiView::GuiView()
   _app = NULL;
   
   _guiBoard = NULL;
+
+  _moveTimer = nullptr;
 }
 
 GuiView::~GuiView()
 {
+  cancelPendingAction();
+  delete _moveTimer;
+  _moveTimer = nullptr;
+
   delete _guiBoard;
   _guiBoard = NULL;
 
@@ -62,8 +85,40 @@ GuiView::~GuiView()
 }
 
 void
+GuiView::cancelPendingAction()
+{
+  if (_moveTimer != nullptr)
+  {
+    _moveTimer->stop();
+  }
+  _pendingAction = nullptr;
+}
+
+void
+GuiView::scheduleDelayedAction(int delayMs, std::function<void()> action)
+{
+  cancelPendingAction();
+  if (_moveTimer == nullptr || delayMs <= 0)
+  {
+    if (action)
+    {
+      action();
+    }
+    return;
+  }
+
+  if (_guiBoard != nullptr)
+  {
+    _guiBoard->setAllCellsEnabled(false);
+  }
+  _pendingAction = std::move(action);
+  _moveTimer->start(delayMs);
+}
+
+void
 GuiView::reset()
 {
+  cancelPendingAction();
   _helper->clearBoard();
 
   _guiBoard->uiboard()->statusbar->showMessage("");
@@ -98,5 +153,6 @@ GuiView::waitForMove()
 void
 GuiView::freezeView()
 {
+  cancelPendingAction();
   _guiBoard->setAllCellsEnabled( false );
 }

@@ -8,27 +8,28 @@
 void
 NaiveStrategy::requestNextBestMoveOn(Board * board)
 {
-  std::this_thread::sleep_for( std::chrono::seconds(1) );
-
-  if ( board->hasBlankCell() )
+  Cell * bestMove = board->nextBlankCell();
+  if ( bestMove == nullptr )
   {
-    Cell * bestMove = board->nextBlankCell();
-
-    std::string msg = "AI's move is: ";
-    msg += (char)( '0' + bestMove->x() + 1 );
-    msg += " ";
-    msg += (char)( '0' + bestMove->y() + 1 );
-    GameController::instance()->view()->setStatusMessage( msg );
-
-    GameController::instance()->view()->notify( bestMove->x() + 1, bestMove->y() + 1 );
+    if ( DEBUG )
+      std::cerr << "error! requested next move when no blank cell left on board." << std::endl;
 
     return;
   }
 
-  if ( DEBUG )
-    std::cerr << "error! requested next move when no blank cell left on board." << std::endl;
+  const int row = bestMove->x() + 1;
+  const int col = bestMove->y() + 1;
 
-  return; // throw exception
+  GameController::instance()->view()->scheduleDelayedAction(
+      1000, [row, col]() {
+        std::string msg = "AI's move is: ";
+        msg += static_cast<char>('0' + row);
+        msg += " ";
+        msg += static_cast<char>('0' + col);
+        IView * view = GameController::instance()->view();
+        view->setStatusMessage( msg );
+        view->notify( row, col );
+      });
 }
 
 std::string
