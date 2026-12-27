@@ -9,21 +9,6 @@
 #include "QtBoardView.h"
 #include "Utils.h"
 
-namespace {
-
-QPixmap getIcon(Piece p)
-{
-  if (p == Piece::CROSS)
-    return QPixmap(":/images/x");
-
-  if (p == Piece::OH)
-    return QPixmap(":/images/o");
-
-  return QPixmap(":/images/blank");
-}
-
-}  // namespace
-
 BoardActionsHelper * BoardActionsHelper::_instance = NULL;
 
 BoardActionsHelper *
@@ -52,6 +37,9 @@ BoardActionsHelper::init(IView * view)
 
 BoardActionsHelper::BoardActionsHelper(QObject * parent)
     : QObject(parent)
+    , _backingView(NULL)
+    , _pixmapSize(58, 58)
+    , _pixmapsInitialized(false)
 {
   cellMap.insert("cell_11", qMakePair(1, 1));
   cellMap.insert("cell_12", qMakePair(1, 2));
@@ -70,6 +58,45 @@ BoardActionsHelper::~BoardActionsHelper()
   _backingView = NULL;
 }
 
+void
+BoardActionsHelper::initPixmaps(const QSize &targetSize)
+{
+  const QSize size = (targetSize.isValid() && !targetSize.isEmpty())
+      ? targetSize
+      : QSize(58, 58);
+
+  if (_pixmapsInitialized && _pixmapSize == size)
+  {
+    return;
+  }
+
+  _xPixmap = QPixmap(":/images/x")
+      .scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+  _oPixmap = QPixmap(":/images/o")
+      .scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+  _blankPixmap = QPixmap(":/images/blank")
+      .scaled(size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+  _pixmapSize = size;
+  _pixmapsInitialized = true;
+}
+
+const QPixmap &
+BoardActionsHelper::iconForPiece(Piece p)
+{
+  if (!_pixmapsInitialized)
+  {
+    initPixmaps(_pixmapSize);
+  }
+
+  if (p == Piece::CROSS)
+    return _xPixmap;
+
+  if (p == Piece::OH)
+    return _oPixmap;
+
+  return _blankPixmap;
+}
+
 /* slot */ void
 BoardActionsHelper::clear()
 {
@@ -82,7 +109,7 @@ BoardActionsHelper::clear()
 void
 BoardActionsHelper::clearBoard()
 {
-  QPixmap blankImg(":/images/blank");
+  const QPixmap & blankImg = iconForPiece(Piece::BLANK);
 
   if ( DEBUG )
     std::cerr << "resetting ui" << std::endl;
@@ -101,97 +128,51 @@ BoardActionsHelper::clearBoard()
 /* slot */ void
 BoardActionsHelper::cellClicked()
 {
-  QString senderName = sender()->objectName();
+  if (sender() == nullptr || _backingView == nullptr)
+  {
+    return;
+  }
 
-  QPixmap icon = getIcon( GameController::instance()->currentPlayer()->piece() );
+  const QString senderName = sender()->objectName();
+  const auto it = cellMap.constFind(senderName);
+  if (it == cellMap.constEnd())
+  {
+    return;
+  }
 
-  int r = cellMap[senderName].first;
-  int c = cellMap[senderName].second;
+  const int r = it.value().first;
+  const int c = it.value().second;
 
   if ( DEBUG )
     std::cerr << "GUI cell clicked at [" << r << "][" << c << "]" << std::endl;
 
-  cellClicked(r, c, icon);
-}
-
-void
-BoardActionsHelper::cellClicked(int r, int c, QPixmap)
-{
-  switch(r)
-  {
-    case 1:
-      switch(c)
-      {
-        case 1:
-          _backingView->notify(1, 1);
-          break;
-        case 2:
-          _backingView->notify(1, 2);
-          break;
-        case 3:
-          _backingView->notify(1, 3);
-          break;
-      }
-      break;
-
-    case 2:
-      switch(c)
-      {
-        case 1:
-          _backingView->notify(2, 1);
-          break;
-        case 2:
-          _backingView->notify(2, 2);
-          break;
-        case 3:
-          _backingView->notify(2, 3);
-          break;
-      }
-      break;
-
-    case 3:
-      switch(c)
-      {
-        case 1:
-          _backingView->notify(3, 1);
-          break;
-        case 2:
-          _backingView->notify(3, 2);
-          break;
-        case 3:
-          _backingView->notify(3, 3);
-          break;
-      }
-      break;
-  }
+  _backingView->notify(r, c);
 }
 
 void
 BoardActionsHelper::markCell(int r, int c, Piece p)
 {
-  QPixmap icon = getIcon( p );
-
   if ( DEBUG )
-    std::cerr << "GUI cell clicked at [" << r << "][" << c << "]" << std::endl;
+    std::cerr << "GUI cell marked at [" << r << "][" << c << "]" << std::endl;
 
-  markCell(r, c, icon);
+  markCell(r, c, iconForPiece(p));
 }
 
 void
-BoardActionsHelper::markCell(int r, int c, QPixmap img)
+BoardActionsHelper::markCell(int r, int c, const QPixmap & img)
 {
   switch(r)
   {
     case 1:
       switch(c)
       {
-        case 1: 
+        case 1:
           emit setContent11(img);
           break;
-        case 2: 
+        case 2:
           emit setContent12(img);
           break;
-        case 3: 
+        case 3:
           emit setContent13(img);
           break;
       }
@@ -200,7 +181,7 @@ BoardActionsHelper::markCell(int r, int c, QPixmap img)
     case 2:
       switch(c)
       {
-        case 1: 
+        case 1:
           emit setContent21(img);
           break;
         case 2:

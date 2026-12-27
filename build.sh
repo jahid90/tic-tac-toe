@@ -1,12 +1,27 @@
 #!/bin/sh
+set -eu
 
-echo "building..."
+CLEAN=0
+for arg in "$@"; do
+  case "$arg" in
+    --clean) CLEAN=1 ;;
+    *)
+      echo "usage: $0 [--clean]" >&2
+      exit 1
+      ;;
+  esac
+done
 
-# Clean any previous artifacts
-make clean
+JOBS=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
 
-# Generate the Makefile
-qmake TicTacToe.pro
+echo "building with -j${JOBS}..."
 
-# Build the project
-make
+if [ "$CLEAN" -eq 1 ] && [ -f Makefile ]; then
+  make clean
+fi
+
+if [ ! -f Makefile ] || [ TicTacToe.pro -nt Makefile ]; then
+  qmake TicTacToe.pro
+fi
+
+make -j"$JOBS"

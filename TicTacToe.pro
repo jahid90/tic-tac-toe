@@ -64,4 +64,7 @@ RCC_DIR = gen/rcc
 
 ICON = resources/tictactoe.ico
 
-QMAKE_CXXFLAGS += -std=c++17 -g
+!CONFIG(debug, debug|release): CONFIG += release
+
+QMAKE_CXXFLAGS += -std=c++17
+QMAKE_CXXFLAGS_RELEASE += -O2
